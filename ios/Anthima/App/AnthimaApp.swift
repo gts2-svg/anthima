@@ -148,9 +148,6 @@ struct SplashView: View {
                 Text("مكتبة الأنظمة الخاصة")
                     .font(F.title(sizeClass == .regular ? 40 : 30))
                     .foregroundStyle(T.ink)
-                Text("جبران طالع التليدي")
-                    .font(F.ruqaa(sizeClass == .regular ? 29 : 22))
-                    .foregroundStyle(T.gold)
             }
             .scaleEffect(shown ? 1 : 0.92)
             .opacity(shown ? 1 : 0)

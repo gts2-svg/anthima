@@ -57,7 +57,6 @@ struct LibraryView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: greeting).font(F.ui(pad ? 16 : 14)).foregroundStyle(T.muted)
                 Text("مكتبة الأنظمة الخاصة").font(F.title(pad ? 38 : 26)).foregroundStyle(T.ink)
-                Text("جبران طالع التليدي").font(F.ruqaa(pad ? 26 : 19)).foregroundStyle(T.gold)
             }
             Spacer()
             Button { nav.open(.settings) } label: { RoundIcon(system: "gearshape", size: 46) }
