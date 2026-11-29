@@ -121,7 +121,12 @@ struct LibraryView: View {
     @ViewBuilder
     private var continueCard: some View {
         if let k = store.lastRead, let a = lib.article(key: k), let law = lib.law(a.lawID) {
-            Button { nav.open(.article(k)) } label: {
+            Button {
+                // iPhone: open the law first and the article on top of it, so going back lands on
+                // the law's list of articles, not on the home page. (iPad shows the list beside the article.)
+                if !pad { nav.open(.law(law.id)) }
+                nav.open(.article(k))
+            } label: {
                 HStack(spacing: 12) {
                     NumberBadge(text: a.badge)
                     VStack(alignment: .leading, spacing: 2) {
