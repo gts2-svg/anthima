@@ -211,6 +211,11 @@ struct MessageView: View {
                 Menu {
                     Button { s.saveWording(m) } label: { Label("حفظ صياغتي لهذا النوع", systemImage: "bookmark") }
                     if s.hasSavedWording { Button { s.useSavedWording() } label: { Label("استعمل صياغتي المحفوظة", systemImage: "text.badge.checkmark") } }
+                    if s.canReject {
+                        Button { s.setOutcome(reject: !s.isRejected) } label: {
+                            Label(s.isRejected ? "صياغة بقبول الدعوى" : "صياغة برد الدعوى", systemImage: s.isRejected ? "checkmark.circle" : "xmark.circle")
+                        }
+                    }
                     Button(action: onDetails) { Label("مراجعة البيانات", systemImage: "list.bullet.rectangle") }
                 } label: {
                     Image(systemName: "ellipsis").font(.system(size: 16, weight: .semibold))

@@ -1,0 +1,15 @@
+const TB=require('/home/claude/anthima/tasbeeb/pc/engine.js'); const fs=require('fs');
+const run=(label,m,setf)=>{ let st=TB.analyze(m); for(const [k,v] of setf) st=TB.setField(st,k,v); const v=JSON.parse(TB.view(st));
+  const t=v.parts.length?v.parts[v.parts.length-1].text:v.text; console.log('\n== '+label+' ['+v.type+'] fields:'+v.fields.filter(f=>['outcome','rejectWhy','rejectText','pos'].includes(f.k)).map(f=>f.k+'='+f.value+'('+f.status+')').join(' '));
+  console.log(t.slice(0,700)); if(/undefined|NaN|null/.test(t)) console.log('!!! BAD'); };
+const loan='حضر المدعي أصالة وحضر المدعى عليه أصالة وادعى المدعي أنه أقرض المدعى عليه مبلغ 20000 ريال وطلب إلزامه بالسداد. وبعرض ذلك على المدعى عليه أجاب: غير صحيح.';
+run('قرض منكر رد',loan,[['outcome','رد الدعوى'],['rejectWhy','لم يقدّم المدعي بينة موصلة']]);
+run('قرض غائب متبلغ رد سبب آخر','حضر المدعي أصالة ولم يحضر المدعى عليه رغم تبلغه لشخصه. وادعى المدعي أنه أقرض المدعى عليه مبلغ 20000 ريال وطلب إلزامه بالسداد.',[['outcome','رد الدعوى'],['rejectWhy','سبب آخر'],['rejectText','لعدم حلول أجل القرض المتفق عليه']]);
+const tr=fs.readFileSync('/home/claude/t/traffic_test.js','utf8').match(/const minutes=`([\s\S]*?)`;/)[1];
+run('مروري غائب رد',tr,[['ratio','100'],['outcome','رد الدعوى'],['rejectWhy','لم يقدّم المدعي بينة موصلة']]);
+const sale=fs.readFileSync('/tmp/sale2.js','utf8').match(/const m=`([\s\S]*?)`;/)[1];
+run('ثمن غائب رد',sale,[['pos','absN'],['outcome','رد الدعوى'],['rejectWhy','لم يقدّم المدعي بينة موصلة']]);
+run('ثمن وفاء رد',sale.replace('ولم يحضر المدعى عليه ولا من ينوب عنه رغم تبلغه','وحضر المدعى عليه'),[['pos','wafa'],['outcome','رد الدعوى'],['rejectWhy','ثبت ما دفع به المدعى عليه']]);
+const fr=fs.readFileSync('/tmp/fraud.js','utf8').match(/const base=`([\s\S]*?)`;/)[1];
+run('تغرير منكر رد',fr.replace('{D}','كما حضر المدعى عليه أصالة.').replace('هكذا أجاب.','هكذا أجاب. وبعرض ذلك على المدعى عليه أجاب: غير صحيح.'),[['outcome','رد الدعوى'],['rejectWhy','لم يقدّم المدعي بينة موصلة']]);
+run('إخلاء مقر رد سبب آخر','حضر المدعي أصالة وحضر المدعى عليه وادعى المدعي أن المدعى عليه استأجر منه المحل بموجب العقد رقم 123 ولم يسدد الأجرة ويطلب فسخ العقد وإخلاء المحل. وبعرض ذلك على المدعى عليه أجاب: صحيح.',[['outcome','رد الدعوى'],['rejectWhy','سبب آخر'],['rejectText','لعدم ثبوت صفة المدعي في العين المؤجرة']]);

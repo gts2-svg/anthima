@@ -500,6 +500,13 @@ function priceBuild(c){
   if(r2.trim()) parts.push({title:'رصد البينات', text:r2.trim()});
   const o=[];
   o.push(`فبناءً على ما تقدم من الدعوى${c.attended?' والإجابة':''}، ولكون ${P} ${gp('يطلب','تطلب')} إلزام ${D} بأن ${g('يدفع','تدفع')} ${c.pl} مبلغ ${mq(f.amount)} ${rial(f.amount)} باقي ثمن ${f.item||'(…)'} المبيع ${g('عليه','عليها')}${f.contractNo?` بموجب العقد رقم ${mq(f.contractNo)}`:''}${f.contractDate?` وتاريخ ${f.contractDate}`:''}،`);
+  if(isRejected()){
+    o.push(rejectBlock(c, 'بالسداد', `بالشراء وبقاء المبلغ في ${g('ذمته','ذمتها')}`));
+    o.push(`وعليه ومن أجل ذلك كله. حكمت الدائرة برد دعوى ${P}، وبذلك حكمت والله أعلم وأحكم.`);
+    o.push(closing(c, toNum(f.amount), true));
+    parts.push({title:'التسبيب والحكم', text:o.join(' ').replace(/\s+/g,' ').trim()});
+    return parts;
+  }
   o.push(defSentence(c, `بالشراء وبقاء المبلغ في ${g('ذمته','ذمتها')}`));
   const b=[];
   if(ev.has('contract')) b.push(`ولكون ${P} ${gp('قدّم','قدّمت')} عقد المبايعة المتضمن ${gp('بيعه','بيعها')} على ${D} المبيع بثمن قدره ${mq(f.price)} ${rial(f.price)}${pay}`);
@@ -541,6 +548,13 @@ function trafficBuild(c){
   if(f.rental) reqs.push(`ومبلغ ${mq(f.rental)} ${rial(f.rental)} أجرة سيارة بديلة`);
   const o=[];
   o.push(`فبناءً على ما تقدم من الدعوى${c.attended?' والإجابة':''}، ولكون ${P} ${gp('تقدم','تقدمت')} بهذه الدعوى وفيها ${gp('يطلب','تطلب')} إلزام ${D} ${reqs.join('، ')}، وذلك استناداً لواقعة حادث سير وقع بتاريخ ${B(f.accDate)} ${f.accPlace||'(…)'}؛ والذي ${g('تسبب','تسببت')} فيه ${D} وكانت نسبة الخطأ ${g('عليه','عليها')} ${pct(f.ratio)}، ولأن هذه القضية ناشئة عن حادث سير فهي من اختصاص الدائرة بموجب المادة (31/ج) من نظام المرافعات الشرعية.`);
+  if(isRejected()){
+    o.push(rejectBlock(c, 'بما يدفع الدعوى', 'بالحادث وبنسبة الخطأ'));
+    o.push(`وعليه ومن أجل ذلك كله. حكمت الدائرة برد دعوى ${P}، وبذلك حكمت والله أعلم وأحكم.`);
+    o.push(closing(c, toNum(f.amount)+toNum(f.fees)+toNum(f.rental), true));
+    parts.push({title:'التسبيب والحكم', text:o.join(' ').replace(/\s+/g,' ').trim()});
+    return parts;
+  }
   switch(c.pos){
     case 'absN': o.push(`وبما أن ${D} قد ${g('تبلغ','تبلغت')} بموعد هذه الجلسة بموجب مهمة التبليغ رقم ${mq(f.noticeNo)} ولم ${g('يحضر','تحضر')} ولم ${g('يتقدم','تتقدم')} بعذر تقبله الدائرة؛ مما ${g('تعده','تعدها')} الدائرة ${g('ناكلاً','ناكلة')} عن الحضور والجواب.`); break;
     case 'absX': o.push(`وبما أن ${D} لم ${g('يحضر','تحضر')} رغم ${g('تبليغه','تبليغها')} بموعد الجلستين، ولم ${g('يتبلغ','تتبلغ')} لشخص${c.h}.`); break;
@@ -611,17 +625,10 @@ function hqRasd(c, rs){
   r = ((r ? r+'؛ هكذا '+(rs.length>1?'تضمنت':'تضمن')+'.' : '') + closeLine(c)).trim();
   return r ? {title:'رصد البينات', text:r} : null;
 }
-const hqRejected = () => needOutcome() && S.f.outcome==='رد الدعوى';
+const hqRejected = () => isRejected();
 // موقف المدعى عليه حين تُرد الدعوى
 const hqWafa = (s, w) => s.replace(/(ودفع|ودفعت) بالسداد/, '$1 '+w);
-function hqRejectPos(c, w){
-  const D=c.D, P=c.P, g=c.g, gp=c.gp, f=c.f;
-  if(c.pos==='wafa') return `وبما أن ${D} ${g('أقر','أقرت')} بأصل الحق ${g('ودفع','ودفعت')} ${w||'بالسداد'}، ${g('وقدّم','وقدّمت')} ما يثبت ذلك.`;
-  if(c.pos==='agentDef') return `وبما أن وكيل ${D} حضر ودفع ${withBa(f.defense)}، وهو دفع في محله ${f.reply?f.reply:'لـ(…)'}.`;
-  let s = `وبما أن ${D} ${g('أنكر','أنكرت')} الدعوى، ولم ${gp('يقدّم','تقدّم')} ${P} بينة موصلة على ${gp('دعواه','دعواها')}`;
-  if(c.ev.has('yaminD')) s += `، ${g('وأدى','وأدت')} ${D} اليمين على نفيها بطلب ${P}`;
-  return s+'.';
-}
+function hqRejectPos(c, w){ return rejectBlock(c, w); }
 // الخاتمة: منطوق ثم القطعية أو الاعتراض
 function hqEnd(c, o, ruling, amt){
   o.push(`وعليه ومن أجل ذلك كله. حكمت الدائرة ${ruling}، وبذلك حكمت والله أعلم وأحكم.`);
@@ -1435,6 +1442,151 @@ T.jzCyber = Object.assign({cat:'jazai', name:'جريمة معلوماتية (ت�
 }, JZ_STUB);
 
 /* ---------- الهيكل العام الجزائي: يُرقّى T.jazai وقت التشغيل (يبقى generic) ---------- */
+
+/* ---------- الحق العام في حادث مروري (نظام المرور م62) — على نموذج القاضي ---------- */
+const JZT_NAT = 'سعودي|سعودية|يمني|يمنية|يماني|يمانية|سوداني|سودانية|مصري|مصرية|باكستاني|باكستانية|هندي|هندية|بنغلاديشي|بنغلاديشية|أردني|أردنية|سوري|سورية|إثيوبي|إثيوبية|فلبيني|فلبينية|إندونيسي|إندونيسية|نيبالي|نيبالية|تشادي|تشادية|نيجيري|نيجيرية|أفغاني|أفغانية|تركي|تركية|فلسطيني|فلسطينية|لبناني|لبنانية';
+const jztClean = s => (s||'').replace(/^[\s\/:.\-،]+|[\s\/:.\-،]+$/g,'').replace(/\s+/g,' ').trim();
+const jztKey = s => jztClean(s).replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/\s+بن\s+/g,' ');
+// المتهمون ونسبهم من فقرة التهمة: «توجيه الاتهام للمدعى عليه / فلان … بنسبة 100%»
+function jztAccused(t){
+  const out=[]; const re=/توجيه\s+الاتهام\s+(?:للمدع[ىي]\s+علي(?:ه|ها)|لل?متهم(?:ة)?|لـ|ل)\s*\/?\s*([^.\n،,]{4,60}?)\s*\.?\s*(?:،\s*)?بالتسبب[\s\S]{0,80}?بنسبة\s*\(?\s*([0-9]{1,3})\s*[%٪]/g; let m;
+  while((m=re.exec(t))){ const n=jztClean(m[1]); if(!out.some(x=>jztKey(x.name)===jztKey(n))) out.push({name:n, ratio:m[2]}); }
+  if(!out.length){ const r=firstMatch(t,/بنسبة\s*\(?\s*([0-9]{1,3})\s*[%٪]/,1); const n=jztClean(firstMatch(t,/(?:المدع[ىي]\s+علي(?:ه|ها)|المتهم(?:ة)?)\s*\/\s*([^.\n،,0-9]{4,50}?)\s*(?:\.|،|,|اقامة|إقامة|سجل|بالتسبب|\s{2})/,1)); if(n||r) out.push({name:n, ratio:r}); }
+  return out;
+}
+const jztAccStr = t => jztAccused(t).map(x=>`${x.name||'(…)'} (${x.ratio||'…'}%)`).join('؛ ');
+function jztParseAcc(v){ return (v||'').split(/[؛;]/).map(s=>{ const m=s.match(/^\s*(.*?)\s*\(\s*([0-9]{1,3})\s*%?\s*\)\s*$/); return m?{name:jztClean(m[1]),ratio:m[2]}:{name:jztClean(s),ratio:''}; }).filter(x=>x.name||x.ratio); }
+// بيانات المتهم: الجنسية ونوع الهوية ورقمها، من أول موضع يُذكر فيه اسمه
+function jztId(t, name){
+  if(!name) return {};
+  const parts=jztClean(name).split(' ').filter(w=>w!=='بن'); if(!parts.length) return {};
+  const re=new RegExp(parts.slice(0,2).map(escRe).join('\\s+(?:بن\\s+)?'),'g'); let m, best={};
+  while((m=re.exec(t))){
+    const win=t.slice(m.index, m.index+260);
+    const nat=(win.match(new RegExp('('+JZT_NAT+')\\s*(?:ال)?جنسية|(?:ال)?جنسية\\s*:?\\s*('+JZT_NAT+')|\\s('+JZT_NAT+')(?=[\\s،,]|$)'))||[]).slice(1).find(Boolean)||'';
+    const id=win.match(/(سجل\s+مدني|السجل\s+المدني|السجل|الإقامة|إقامة|اقامة|الاقامة|هوية|جواز\s+سفر|جواز)\s*(?:رقم)?\s*\(?\s*([0-9]{6,})/);
+    if(id && !best.id){ best.idType=/سجل/.test(id[1])?'السجل المدني':(/جواز/.test(id[1])?'جواز السفر':'الإقامة'); best.id=id[2]; }
+    if(nat && !best.nat) best.nat=nat;
+    if(best.id && best.nat) break;
+  }
+  if(best.nat) best.nat=best.nat.replace(/^يماني/,'يمني').replace(/ة$/,'');
+  return best;
+}
+// الوفيات والإصابات من نتائج الحادث، بلا تكرار
+function jztPeople(t, kind){
+  const head = kind==='death' ? '(?:وفاة|توفي|وفات)' : '(?:إصابة|اصابة)';
+  const re=new RegExp(head+'\\s+(?:ال)?(?:مرافق(?:ة)?|راكب(?:ة)?|سائق(?:ة)?|مشاة|ماشي)?\\s*\\/?\\s*([\\u0600-\\u06FF][\\u0600-\\u06FF\\s]{2,45}?)\\s*(?=و?\\s*صدر|بموجب|('+JZT_NAT+')(?:\\s|$)|الجنسية|[0-9]|[،,.\\n]|\\s-|$)','g');
+  const out=[]; let m;
+  while((m=re.exec(t))){ const n=jztClean(m[1]).replace(/\s+(و|ب|في)$/,''); if(n.split(' ').length<2 || /الحادث|جسيمة|بالسيارت|المركب/.test(n)) continue; const k=jztKey(n);
+    const j=out.findIndex(x=>{ const kx=jztKey(x); return kx===k || kx.startsWith(k+' ') || k.startsWith(kx+' '); });
+    if(j<0) out.push(n); else if(n.length>out[j].length) out[j]=n; }
+  return out;
+}
+function jztDate(t){
+  let d=firstMatch(t,/(?:وقوع\s+الحادث|وقع\s+الحادث|الحادث\s+(?:ال)?مروري\s+المتضمن\s+انه|انه|أنه)[^0-9\n]{0,40}?([0-9]{1,2}\s*\/\s*[0-9]{1,2}\s*\/\s*1[34][0-9]{2})/,1);
+  if(!d) d=firstMatch(t,/وقوع\s+الحادث[^0-9\n]{0,40}?(1[34][0-9]{2}\s*\/\s*[0-9]{1,2}\s*\/\s*[0-9]{1,2})/,1);
+  return d ? d.replace(/\s+/g,'')+'هـ' : '';
+}
+function jztAnswer(t){
+  const i=t.search(/(وبعرض|بعرض|وبمواجهة|بمواجهة)[^.\n]{0,80}?(المدع[ىي]\s+علي|ال?متهم)/);
+  return i>=0 ? t.slice(i) : jzAnswer(t);
+}
+function jztPlea(t){
+  if(jzAbsent(t) && !jztAnswer(t)) return 'غائب';
+  const a=jztAnswer(t); if(!a) return '';
+  if(/(النسبة|نسبة\s+(ال)?(إدانة|ادانة|خطأ|الخطأ))[^.\n]{0,40}(غير\s+صحيح|لا\s+أقبل|لا\s+اقبل|غير\s+مقتنع|لست\s+مقتنع|أعترض|اعترض)/.test(a)) return 'اعتراف بالحادث وإنكار النسبة';
+  if(/غير\s+صحيح|أنكر|انكر|لا\s+صحة|لم\s+أتسبب|لم\s+اتسبب/.test(a) && !/صحيح(?!\s*أما)/.test(a.replace(/غير\s+صحيح/g,''))) return 'إنكار';
+  if(/صحيح|أقر|اقر|أعترف|اعترف/.test(a)) return 'اعتراف بالحادث والنسبة';
+  return '';
+}
+const JZT_PLEA = ['اعتراف بالحادث والنسبة','اعتراف بالحادث وإنكار النسبة','إنكار','غائب'];
+const jztConv = c => c.f.verdict==='ثبوت الإدانة';
+const JZT_RATIO_W = {100:'مائة بالمائة',75:'خمسة وسبعين بالمائة',50:'خمسين بالمائة',25:'خمسة وعشرين بالمائة',80:'ثمانين بالمائة',60:'ستين بالمائة',40:'أربعين بالمائة',20:'عشرين بالمائة',90:'تسعين بالمائة',70:'سبعين بالمائة',30:'ثلاثين بالمائة'};
+const jztRatio = r => r ? `${JZT_RATIO_W[+r]?JZT_RATIO_W[+r]+' ':''}(${r}%)` : '(…%)';
+const JZT_62_1 = '«كل من ارتكب حادثاً مرورياً متعدياً أو مفرطاً ونتجت عنه وفاة أو زوال عضو أو تعطيل منفعته أو جزء منهما؛ يعاقب بالسجن مدة لا تزيد على أربع سنوات وبغرامة مالية لا تزيد على مائتي ألف ريال، أو بإحدى هاتين العقوبتين، وذلك دون إخلال بما يتقرر للحق الخاص»';
+
+T.jzTraffic = Object.assign({cat:'jazai', name:'الحق العام في حادث مروري', jz:{},
+  kw:[[jzRe(/حادث\s+(ال)?(مروري|سير)|الحادث\s+(ال)?مروري|تصادم|انقلاب|انحراف\s+(ال)?مركبة|دهس/),5],[jzRe(/نظام\s+المرور|المادة\s*\(?\s*6[02]|الثانية\s+والستين|تقرير\s+(ال)?حادث|قسم\s+(ال)?مرور|شعبة\s+(ال)?مرور|إدارة\s+(ال)?مرور/),4],[jzRe(/شهادة\s+(ال)?وفاة|التقرير\s+الطبي|وفاة|إصابة|اصابة/),2],[jzRe(/مسؤوليت(ه|ها)\s+عن\s+الحادث|موجب(اً|ا)?\s+للمسؤولية/),3]],
+  fields:[
+    {k:'accused',label:'المتهم ونسبته (لأكثر من متهم افصل بـ ؛)',kind:'text',req:1,detect:jztAccStr,ph:'فلان الفلاني (100%)'},
+    {k:'plea',label:'جواب المدعى عليه',kind:'choice',req:1,options:JZT_PLEA,detect:jztPlea},
+    {k:'objected',label:'هل اعترض على نسبة المرور؟',kind:'choice',req:1,options:['لم يعترض','اعترض'],when:c=>c.f.plea==='اعتراف بالحادث وإنكار النسبة',detect:t=>/لم\s+(أقدم|اقدم|يقدم|يتقدم|أتقدم|اتقدم)\s+(ب)?(ا|إ)عتراض|لا\s+لم\s+(أقدم|اقدم)/.test(t)?'لم يعترض':(/قدمت\s+(ا|إ)عتراض|تقدمت\s+ب(ا|إ)عتراض/.test(t)?'اعترض':'')},
+    {k:'verdict',label:'النتيجة (للقاضي)',kind:'choice',req:1,options:['ثبوت الإدانة','عدم ثبوت الإدانة'],when:c=>c.f.plea!=='غائب',detect:t=>{ const p=jztPlea(t); return (p==='اعتراف بالحادث والنسبة' || (p==='اعتراف بالحادث وإنكار النسبة' && /لم\s+(أقدم|اقدم|يقدم|يتقدم|أتقدم|اتقدم)\s+(ب)?(ا|إ)عتراض|لا\s+لم\s+(أقدم|اقدم)/.test(t)))?'ثبوت الإدانة':''; }},
+    {k:'accDate',label:'تاريخ الحادث',kind:'text',detect:jztDate,ph:'19/8/1446هـ'},
+    {k:'deaths',label:'الوفيات (افصل بـ ،)',kind:'text',detect:t=>jztPeople(t,'death').join('، ')},
+    {k:'injuries',label:'الإصابات (افصل بـ ،)',kind:'text',detect:t=>jztPeople(t,'injury').join('، ')},
+    {k:'prison',label:'مدة السجن (يحددها القاضي)',kind:'text',when:jztConv,ph:'مثال: ستة أشهر'},
+    {k:'fine',label:'الغرامة بالريال (يحددها القاضي)',kind:'text',when:jztConv},
+    {k:'kaffara',label:'إفهامه بكفارة القتل الخطأ',kind:'choice',options:['نعم','لا'],when:c=>jztConv(c)&&!!(c.f.deaths||'').trim(),detect:t=>jztPeople(t,'death').length?'نعم':''},
+    {k:'privKept',label:'الحق الخاص',kind:'choice',options:['قائم (يُحفظ لأصحابه)','لا يوجد'],detect:t=>/الحق\s+الخاص\s*(\/\s*)?(لا\s*زال|لازال|ما\s*زال|مازال|مازالت|ما\s*زالت)\s*قائم/.test(t)?'قائم (يُحفظ لأصحابه)':''}
+  ],
+  ev:[
+    {id:'report',label:'تقرير الحادث المروري',kw:/تقرير\s+(ال)?حادث|قسم\s+(ال)?مرور|شعبة\s+(ال)?مرور|المرور/,item:(c,x)=>'تقرير الحادث المروري'},
+    {id:'death',label:'شهادات الوفاة',kw:/شهادة\s+(ال)?وفاة/,item:(c,x)=>'شهادات الوفاة'},
+    {id:'medical',label:'التقارير الطبية',kw:/التقرير\s+الطبي|تقرير\s+طبي/,item:(c,x)=>'التقارير الطبية'}
+  ],
+  build:c=>jztBuild(c),
+  alerts:c=>{ const a=[]; const acc=jztParseAcc(c.f.accused);
+    const sum=acc.reduce((p,x)=>p+toNum(x.ratio),0);
+    if(acc.length>1) a.push({lvl:'warn',t:`${acc.length} متهمين في الدعوى`,b:'الجواب والعقوبة في القالب مشتركان بينهم؛ إن اختلف جواب أحدهم أو عقوبته فعدّل النص بيدك.'});
+    if(sum>100) a.push({lvl:'red',t:`مجموع نسب الخطأ ${sum}%`,b:`النسب المسندة (${acc.map(x=>x.ratio+'%').join(' + ')}) تتجاوز مائة بالمائة لحادث واحد؛ تحقق من تقرير المرور قبل الحكم.`});
+    if(c.f.plea==='اعتراف بالحادث وإنكار النسبة' && c.f.objected==='اعترض') a.push({lvl:'red',t:'اعترض على نسبة المرور',b:'المدعى عليه قدّم اعتراضاً على النسبة؛ تحقق من نتيجته قبل الحكم، فالقالب مبني على عدم الاعتراض.'});
+    if(!(c.f.deaths||'').trim()) a.push({lvl:'info',t:'لا وفيات',b:'لم تُذكر وفاة؛ فلا تُنقل الفقرة الأولى من المادة 62 بنصها، وتحقق من الفقرة المطبقة على الإصابات كما في طلب المدعي العام.'});
+    else a.push({lvl:'info',t:'العقوبة — المادة 62/1 من نظام المرور',b:'السجن مدة لا تزيد على أربع سنوات وغرامة لا تزيد على مائتي ألف ريال، أو إحداهما، دون إخلال بالحق الخاص.'});
+    return a; }
+}, JZ_STUB);
+
+function jztBuild(c){
+  const f=c.f, x=jzX(c), A=x.A, g=x.g, h=x.h, PR=x.PR;
+  if(f.plea==='غائب') return [{title:'القرار', text:`نظراً لتخلف ${A} عن الحضور، فقد سمعت الدائرة دعوى ${PR} ودوّنتها في الضبط، ولا يُحكم على ${A} بالإدانة حتى ${g('يحضر','تحضر')}، وفقاً للمادة الأربعين بعد المائة من نظام الإجراءات الجزائية، وقررت الدائرة (…).`}];
+  const acc = jztParseAcc(f.accused); if(!acc.length) acc.push({name:'',ratio:''});
+  const many = acc.length>1;
+  const D2 = many ? (acc.length===2?'المدعى عليهما':'المدعى عليهم') : A, ph = many ? (acc.length===2?'هما':'هم') : h;
+  const deaths=(f.deaths||'').split(/[،,]/).map(jztClean).filter(Boolean), inj=(f.injuries||'').split(/[،,]/).map(jztClean).filter(Boolean);
+  const res=[]; if(deaths.length) res.push('وفاة '+deaths.join('، و')); if(inj.length) res.push('إصابة '+inj.join('، و'));
+  const resTxt = res.length ? res.join('، و') : '(…)';
+  const ratioTxt = many ? acc.map(z=>`${z.name||'(…)'} بنسبة ${jztRatio(z.ratio)}`).join('، و') : jztRatio(acc[0].ratio);
+  const parts=[];
+  // استكمال الضبط حين ينكر النسبة ولم يعترض
+  if(f.plea==='اعتراف بالحادث وإنكار النسبة' && f.objected==='لم يعترض' && !/(ا|إ)عتراض\s+على\s+(ال)?نسبة|بالاعتراض\s+على\s+(ال)?نسبة/.test(c.text))
+    parts.push({title:'استكمال الضبط', keep:1, text:`وبسؤال ${A} هل ${g('قدّم','قدّمت')} اعتراضاً على النسبة الصادرة من المرور؟ ${g('أجاب','أجابت')} ${g('قائلاً','قائلة')}: لا، لم أقدم اعتراضاً. وبسؤال${h} هل لدي${h} مزيد إضافة؟ ${g('أجاب','أجابت')} بالنفي، الأمر الذي تنتهي معه الدائرة إلى منطوق الحكم.`});
+  const o=[];
+  o.push('فبناءً على ما تقدم من الدعوى والإجابة،');
+  const conv = f.verdict==='ثبوت الإدانة', acq = f.verdict==='عدم ثبوت الإدانة';
+  if(f.plea==='اعتراف بالحادث والنسبة')
+    o.push(many ? `ولإقرار ${D2} بما جاء في دعوى ${PR}، ولقناعت${ph} بما جاء في تقرير المرور من نسب الخطأ في الحادث: ${ratioTxt}، وهو ما ادعى به ${PR}،` : `ولإقرار ${A} بما جاء في دعوى ${PR}، و${g('لقناعته','لقناعتها')} بما جاء في تقرير المرور بنسبة الخطأ في الحادث ${g('إليه','إليها')} ${ratioTxt}، وهو ما ادعى به ${PR}،`);
+  else if(f.plea==='اعتراف بالحادث وإنكار النسبة')
+    o.push(`ولإقرار ${D2} بما جاء في دعوى ${PR} من حصول الحادث وتاريخه والوفيات والإصابات، ولعدم قناعت${many?ph:g('ه','ها')} بما جاء في تقرير المرور ${many?'من نسب الخطأ في الحادث: ':'بنسبة الخطأ في الحادث '+g('إليه','إليها')+' '}${ratioTxt}، ${f.objected==='لم يعترض'?`وحيث ${many?'قرر '+D2+' عدم تقديم':g('قرر','قررت')+' '+A+' عدم '+g('تقديمه','تقديمها')} اعتراض على النسبة الصادرة من المرور،`:'وحيث (…)،'}`);
+  else if(f.plea==='إنكار')
+    o.push(`ولإنكار ${D2} ما جاء في دعوى ${PR}،`);
+  else o.push(`و(جواب ${A})،`);
+  if(c.ev.has('report') && f.plea!=='اعتراف بالحادث والنسبة') o.push(`ولما جاء في تقرير الحادث المروري المتضمن تحميل${many?' '+D2:h} المسؤولية عن الحادث بنسبة ${ratioTxt}،`);
+  if(res.length) o.push(`ولما جاء في ${deaths.length&&inj.length?'شهادات الوفاة والتقارير الطبية المتضمنة':(deaths.length?'شهادات الوفاة المتضمنة':'التقارير الطبية المتضمنة')} ${resTxt}،`);
+  if(acq){
+    o.push(`ولما كان ما قدّمه ${PR} لا يكفي لإثبات إدانة ${A} بما نُسب ${g('إليه','إليها')}، والأصل براءة المتهم حتى تثبت إدانته، ولجميع ما تقدم فقد حكمت الدائرة بعدم ثبوت إدانة ${A} بما نُسب ${g('إليه','إليها')}، ورد دعوى ${PR}${f.privKept==='قائم (يُحفظ لأصحابه)'?'، مع حفظ الحق الخاص لأصحابه':''}.`);
+  } else {
+    if(deaths.length) o.push(`ولما جاء في الفقرة الأولى من المادة الثانية والستين من نظام المرور والمتضمنة: ${JZT_62_1}،`);
+    else o.push('ولما جاء في المادة الثانية والستين من نظام المرور،');
+    o.push('ولجميع ما تقدم');
+    const who = z => { const d=jztId(c.text, z.name); return `${A}/ ${z.name||'(…)'}${d.nat?`، ${d.nat} الجنسية`:''}${d.id?`، بموجب ${d.idType} رقم (${d.id})`:''}`; };
+    const items=[];
+    items.push(`أولاً: ثبتت لدى الدائرة إدانة ${acc.map(z=>`${who(z)} بمسؤوليت${many?'ه':h} عن الحادث بنسبة ${jztRatio(z.ratio)}`).join('، وإدانة ')}${f.accDate?`، والذي وقع بتاريخ ${f.accDate}`:''}${res.length?`، ونتج عنه ${resTxt}`:''}.`);
+    const pen=[]; if(f.prison) pen.push(`بسجن${many?'ه':h} ${mq(f.prison)}`); if(f.fine){ const n=toNum(f.fine); pen.push(`${pen.length?'وب':'ب'}دفع غرامة قيمتها ${n?`(${money2(n)}) ${rial(n)} (${tafqit(n)})`:mq(f.fine)} للحق العام`); }
+    items.push(`ثانياً: ${many?`يُعزَّر كل واحد من ${D2}`:`يُعزَّر ${A}`} وذلك ${pen.length?pen.join(' '):`بسجن${many?'ه':h} (…) وبدفع غرامة قيمتها (…) للحق العام`}.`);
+    if(f.privKept==='قائم (يُحفظ لأصحابه)') items.push('ثالثاً: يُحفظ الحق الخاص لأصحابه.');
+    o.push('فقد حكمت الدائرة بما يلي: '+items.join(' '));
+    let k = 'وبذلك حكمت الدائرة';
+    if(f.kaffara==='نعم' && deaths.length) k += `، وأفهمت ${D2} بأن على ${many?'كل واحد من'+ph:g('ه','ها')} كفارة القتل الخطأ${deaths.length>1?' عن كل نفس':''}: عتق رقبة، فإن لم ${many?'يجد':g('يجد','تجد')} فصيام شهرين متتابعين`;
+    o.push(k+'.');
+  }
+  o.push(`وبجميع ما تقدم حكمت وجرى النطق به، وجرى تسليم ${PR} و${D2} نسخة من الحكم في هذه الجلسة، وجرى إفهامهم بأن لهم الاعتراض على الحكم خلال المدة المقررة نظاماً للاعتراض وهي (ثلاثون يوماً) تبدأ من يوم غدٍ، وإذا مضت مدة الاعتراض ولم يقدم أحد منهم اعتراضه خلالها فإن حقه في تقديم اعتراضه يسقط ويكتسب الحكم الصفة القطعية، وذلك حسب المادة (193) والمادة (194) من نظام الإجراءات الجزائية والمادة (139) والمادة (141) من لائحته التنفيذية.`);
+  let txt=o.join(' ').replace(/\s+/g,' ').replace(/،\s*ولجميع ما تقدم فقد/,'، ولجميع ما تقدم فقد').replace(/ولجميع ما تقدم فقد حكمت الدائرة بما يلي/,'ولجميع ما تقدم فقد حكمت الدائرة بما يلي').trim();
+  txt = txt.replace(/على ه كفارة/,'عليه كفارة').replace(/على ها كفارة/,'عليها كفارة');
+  if(!many) txt = txt.replace(/وجرى إفهامهم بأن لهم/,'وجرى إفهامهما بأن لهما').replace(/ولم يقدم أحد منهم/,'ولم يقدم أحد منهما');
+  parts.push({title:'التسبيب والحكم', text:txt, keep:1});
+  return parts;
+}
+
 function jzUp(){
   const g = T.jazai; if(!g || g.jz) return;
   Object.assign(g, {
@@ -1625,6 +1777,31 @@ function fixP(s, c){ // تأنيث ضمائر المدعي في النصوص ا�
 }
 function withBa(d){ d=(d||'').trim(); if(!d) return 'بـ(…)'; return /^ب/.test(d)?d:'ب'+d; }
 function insuranceDefense(){ return S.type==='traffic' && S.f.pos==='agentDef' && /تأمين|مؤمن|التأمين/.test(S.f.defense||''); }
+const REJECT_WHY = ['لم يقدّم المدعي بينة موصلة','ثبت ما دفع به المدعى عليه','سبب آخر'];
+const isRejected = () => S.f.outcome==='رد الدعوى' && !(S.f.pos==='absX' && S.f.session!=='جلسة لاحقة');
+// سبب رد الدعوى بصياغة الحكم
+function rejectReason(c){
+  const f=c.f, P=c.P, D=c.D, g=c.g, gp=c.gp;
+  if(f.rejectWhy===REJECT_WHY[1]) return `وقد ثبت للدائرة ما دفع به ${D}${f.defense?' '+withBa(f.defense):''}`;
+  if(f.rejectWhy===REJECT_WHY[2]) { const x=(f.rejectText||'(…)').trim(); return /^و/.test(x)?x:'و'+x; }
+  let s=`ولم ${gp('يقدّم','تقدّم')} ${P} بينة موصلة على ${gp('دعواه','دعواها')}`;
+  if(c.ev.has('yaminD')) s+=`، ${g('وأدى','وأدت')} ${D} اليمين على نفيها بطلب ${P}`;
+  return s;
+}
+// موقف المدعى عليه وسبب الرد، لكل القوالب المبنية بالأجزاء
+function rejectBlock(c, w, admit){
+  const D=c.D, g=c.g, f=c.f;
+  if(c.pos==='wafa') return `وبما أن ${D} ${g('أقر','أقرت')} بأصل الحق ${g('ودفع','ودفعت')} ${w||'بالسداد'}، ${g('وقدّم','وقدّمت')} ما يثبت ذلك.`;
+  if(c.pos==='agentDef') return `وبما أن وكيل ${D} حضر ودفع ${withBa(f.defense)}، وهو دفع في محله ${f.reply?f.reply:'لـ(…)'}.`;
+  const P=c.P, gp=c.gp;
+  if(c.pos==='iqrar') return rejectReason(c).replace(/^و/,'وبما أنه ')+'.';
+  let why;
+  if(!f.rejectWhy || f.rejectWhy===REJECT_WHY[0]){
+    why = c.pos==='inkar' ? `ولم ${gp('يقدّم','تقدّم')} ${P} بينة موصلة على ${gp('دعواه','دعواها')}` : `إلا أن ${P} لم ${gp('يقدّم','تقدّم')} بينة موصلة على ${gp('دعواه','دعواها')}`;
+    if(c.ev.has('yaminD')) why += `، ${g('وأدى','وأدت')} ${D} اليمين على نفيها بطلب ${P}`;
+  } else why = rejectReason(c);
+  return defSentence(c, admit||'بالدعوى').replace(/\.\s*$/,'،')+' '+why+'.';
+}
 function needOutcome(){ return ['inkar','wafa','agentDef'].includes(S.f.pos) && !insuranceDefense() }
 function generate(){
   const t = T[S.type]; if(!t) return '';
@@ -1639,7 +1816,7 @@ function generate(){
     return `نظراً لعدم حضور ${c.D} وعدم ${c.g('تبلّغه','تبلّغها')} لشخص${c.h} بموعد الجلسة، فقد قررت الدائرة تأجيل نظر الدعوى إلى جلسة لاحقة ${c.g('يُبلّغ','تُبلّغ')} بها ${c.D}، وفقاً للمادة السابعة والخمسين من نظام المرافعات الشرعية.`;
   }
   if(t.build) return t.build(c);
-  const reject = needOutcome() && S.f.outcome==='رد الدعوى';
+  const reject = isRejected();
   const P=c.P, D=c.D, g=c.g, h=c.h;
   const out=[];
   out.push(c.attended?'فبناءً على ما تقدم من الدعوى والإجابة،':'فبناءً على ما تقدم من الدعوى،');
@@ -1657,11 +1834,7 @@ function generate(){
     default: out.push(`وحيث (موقف ${D})،`);
   }
   if(reject){
-    if(pos==='inkar'){
-      let s = `ولم ${c.gp('يقدّم','تقدّم')} ${P} بينة موصلة على دعوا${c.pp}`;
-      if(S.ev.has('yaminD')) s += `، ${g('وأدى','وأدت')} ${D} اليمين على نفيها بطلب ${P}`;
-      out.push(s+'،');
-    }
+    if(!(['wafa','agentDef'].includes(pos) && S.f.rejectWhy===REJECT_WHY[1])) out.push(rejectReason(c)+'،');
     out.push(`وعليه فقد حكمت الدائرة برد دعوى ${P}،`);
   } else {
     // البينات
@@ -1732,7 +1905,9 @@ const COMMON_FIELDS = [
   {k:'session',label:'مرحلة الجلسة',kind:'choice',options:['الجلسة الأولى','جلسة لاحقة'],when:()=>S.f.pos==='absX',req:1},
   {k:'defense',label:'مضمون دفع الوكيل',kind:'text',when:()=>S.f.pos==='agentDef',req:1,ph:'مثال: بعدم صفة موكله لانتقال الملكية'},
   {k:'reply',label:'الرد على الدفع (سبب قبوله أو رده)',kind:'text',when:()=>S.f.pos==='agentDef' && !insuranceDefense(),req:1,ph:'مثال: لثبوت العلاقة بالعقد الموثق'},
-  {k:'outcome',label:'النتيجة',kind:'choice',options:['قبول الدعوى','رد الدعوى'],when:()=>needOutcome(),req:1}
+  {k:'outcome',label:'النتيجة',kind:'choice',options:['قبول الدعوى','رد الدعوى'],when:()=>!(S.f.pos==='absX' && S.f.session!=='جلسة لاحقة'),get req(){ return needOutcome()?1:0; }},
+  {k:'rejectWhy',label:'سبب رد الدعوى',kind:'choice',options:REJECT_WHY,when:()=>isRejected(),req:1},
+  {k:'rejectText',label:'سبب الرد (بصياغتك)',kind:'text',when:()=>isRejected() && S.f.rejectWhy===REJECT_WHY[2],req:1,ph:'لعدم حلول الأجل المتفق عليه'}
 ];
 function allFields(){ return COMMON_FIELDS.concat(T[S.type]?T[S.type].fields:[]).filter(fd=>!fd.when || fd.when(ctx())) }
 const TOKEN_FIELDS = {contractNo:'رقم_العقد',deedNo:'رقم_الصك',amount:'المبلغ',property:'العقار',car:'السيارة',plate:'اللوحة',item:'المبيع',ratio:'نسبة_الخطأ',cause:'السبب',defense:'الدفع',reply:'الرد',
@@ -2000,7 +2175,7 @@ const TB = {
     const c = ctx();
     const chips = t ? t.ev.concat(t.cat==='jazai' ? [] : EV_COMMON.filter(e => !e.when || e.when(c))).map(e => ({id:e.id, label:e.label, on:S.ev.has(e.id)})) : [];
     let alerts = []; try { alerts = buildAlerts().map(a => ({lvl:a.lvl, title:a.t, body:a.b || '', checks:a.checks || []})); } catch(e) { alerts = [{lvl:'warn', title:'تعذّر حساب التنبيهات', body:String(e && e.message || e), checks:[]}]; }
-    let text = '', parts = []; try { const g = generate(); if(Array.isArray(g)){ parts = g.map(x=>({title:x.title, text:soloVoice(x.text)})); text = parts.map(x=>x.text).join('\n\n'); } else text = soloVoice(g); } catch(e) { text = 'تعذّرت الصياغة: ' + e.message; }
+    let text = '', parts = []; try { const g = generate(); if(Array.isArray(g)){ parts = g.map(x=>({title:x.title, text:x.keep?x.text:soloVoice(x.text)})); text = parts.map(x=>x.text).join('\n\n'); } else text = soloVoice(g); } catch(e) { text = 'تعذّرت الصياغة: ' + e.message; }
     return JSON.stringify({cat:S.cat, catName:CATS[S.cat] || '', type:S.type, typeName:t ? t.name : '', conf:S.conf,
       generic:!!(t && t.generic), fields, chips, alerts, text, parts,
       docs:S.atts.map(a => ({type:a.doc ? a.doc.type : 'other', label:a.doc ? a.doc.label : 'مستند', items:a.doc ? Object.values(a.doc.items) : [], weak:!!(a.ocr && a.conf < 70), name:a.name}))});

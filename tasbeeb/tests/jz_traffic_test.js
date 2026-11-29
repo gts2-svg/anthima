@@ -1,0 +1,12 @@
+const fs=require('fs'); const TB=require('/home/claude/anthima/tasbeeb/pc/engine.js');
+const s1=fs.readFileSync('/mnt/user-data/uploads/d20822dd-attachment.txt','utf8');
+const s2=fs.readFileSync('/mnt/user-data/uploads/cff139c6-attachment.txt','utf8');
+const show=(label,m,setf)=>{ let st=TB.analyze(m); for(const [k,v] of (setf||[])) st=TB.setField(st,k,v); const v=JSON.parse(TB.view(st));
+ console.log('\n===== '+label+' | '+v.cat+' '+v.type+' '+v.conf); console.log(v.fields.map(f=>f.k+'='+f.value+'['+f.status+']').join(' | '));
+ console.log('chips:',v.chips.map(c=>c.label+(c.on?'+':'')).join('، '));
+ for(const p of v.parts) console.log('## '+p.title+'\n'+p.text); console.log('ALERTS: '+v.alerts.map(a=>a.title).join(' / '));
+ if(/undefined|NaN|null/.test(v.text)) console.log('!!! BAD TOKEN'); };
+show('عينة 2 مقر', s2);
+show('عينة 2 إنكار النسبة', s2.replace('ما جاء في دعوى المدعي صحيح هكذا أجاب','ماجاء في دعوى المدعي العام من حصول الحادث وتاريخه والوفيات والإصابات المذكورة في الدعوى فكل ذلك صحيح أما ماجاء في نسبة الإدانة فغير صحيح وبسؤاله هل قمت بالاعتراض على النسبة الصادرة من المرور أجاب قائلا : لا لم أقدم اعتراض'));
+show('عينة 1 (لائحة فقط + جواب مقر)', 'افتتحت الجلسة وفيها حضر المدعي العام كما حضر المدعى عليهما وبسؤال المدعي العام عن دعواه قال: '+s1+' وبعرض الدعوى على المدعى عليهما أجابا: ما جاء في دعوى المدعي العام صحيح.');
+show('عينة 2 عدم ثبوت', s2, [['verdict','عدم ثبوت الإدانة']]);

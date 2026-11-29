@@ -381,6 +381,22 @@ final class CaseSession: ObservableObject {
         if rec.minutes.isEmpty && rec.messages.isEmpty && rec.state == "{}" { store.delete(rec.id) }
     }
 
+    /// الصياغة الحالية برد الدعوى؟
+    var isRejected: Bool { view.fields.first(where: { $0.k == "outcome" })?.value == "رد الدعوى" }
+    /// للحقوقي: الدعوى كلها قابلة للصياغة بالرد؛ والجزائي له نتيجته الخاصة
+    var canReject: Bool { view.cat != "jazai" && view.fields.contains(where: { $0.k == "outcome" }) }
+
+    /// يقلب الصياغة بين الإلزام ورد الدعوى، ويسأل عن سبب الرد ثم يصوغ
+    func setOutcome(reject: Bool) {
+        rec.state = engine.setField(rec.state, "outcome", reject ? "رد الدعوى" : "قبول الدعوى")
+        refresh()
+        bot(reject ? "تمام، أصوغ الحكم برد الدعوى." : "تمام، أصوغ الحكم بقبول الدعوى.")
+        rec.evidenceDone = true
+        closeOpenPrompts()
+        advance()
+        save()
+    }
+
     func setFieldDirect(_ k: String, _ v: String) {
         rec.state = engine.setField(rec.state, k, v)
         refresh()
