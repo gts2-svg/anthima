@@ -450,6 +450,7 @@ T.traffic = {cat:'murori', name:'تعويض عن حادث مروري', money:c=>
   build:c=>trafficBuild(c),
   special:c=>c.f.role==='المالك وحده وغير مفرط'?`فبناءً على ما تقدم من الدعوى${c.attended?' والإجابة':''}، ولما كان ${c.P} يقيم دعواه على ${c.D} بصفته مالكاً للمركبة، ولم يثبت تفريطه ولا تعدّيه، والمالك غير المفرط ولا المتعدي لا يضمن خطأ السائق، وعليه فقد حكمت الدائرة بعدم قبول الدعوى لرفعها على غير ذي صفة.`:'',
   alerts:c=>{const a=[];
+    if(oathPath()) a.push({lvl:'info',t:'اليمين في المروري',b:'اليمين تحسم إنكار الحادث أو القيادة أو السداد، ولا تحسم الخلاف على نسبة الخطأ ولا على مبلغ الأضرار؛ فهذان للتقرير والتقدير أو ندب خبير.'});
     if(c.f.role==='المالك وحده وغير مفرط') a.unshift({lvl:'red',t:'الدعوى على المالك وحده',b:'المالك غير المفرط ولا المتعدي: يُحكم بعدم قبول الدعوى لرفعها على غير ذي صفة.'});
     const rq=trafficRequests(c.text), got=rq.reduce((p,x)=>p+x.amount,0), mine=toNum(c.f.amount)+toNum(c.f.fees)+toNum(c.f.rental);
     if(got && mine && Math.abs(got-mine)>0.5) a.push({lvl:'red',t:'المبلغ لا يطابق طلبات المحضر',b:`طلبات المدعي في المحضر مجموعها (${money2(got)}) ريال، والمدخل (${money2(mine)}) ريال. تحقق قبل الحكم.`});
@@ -1778,7 +1779,19 @@ function fixP(s, c){ // تأنيث ضمائر المدعي في النصوص ا�
 function withBa(d){ d=(d||'').trim(); if(!d) return 'بـ(…)'; return /^ب/.test(d)?d:'ب'+d; }
 function insuranceDefense(){ return S.type==='traffic' && S.f.pos==='agentDef' && /تأمين|مؤمن|التأمين/.test(S.f.defense||''); }
 const REJECT_WHY = ['لم يقدّم المدعي بينة موصلة','ثبت ما دفع به المدعى عليه','سبب آخر'];
-const isRejected = () => S.f.outcome==='رد الدعوى' && !(S.f.pos==='absX' && S.f.session!=='جلسة لاحقة');
+const rawRejected = () => S.f.outcome==='رد الدعوى' && !(S.f.pos==='absX' && S.f.session!=='جلسة لاحقة');
+/* ---------- اليمين: مسارها وصيغتها ---------- */
+const OATH_ASK = ['طلبها','لم يطلبها'];
+const OATH_RES = ['أداها المدعى عليه','نكل عنها المدعى عليه','ردّها على المدعي فحلف','ردّها على المدعي فنكل'];
+const WAFA_OATH = ['لم يطلبها','طلبها فحلف المدعي','طلبها فنكل المدعي'];
+// يمين المدعى عليه: بعد «لم يقدّم المدعي بينة» والمدعى عليه حاضر ينكر (أو حضر وكيله)
+const oathPath = () => rawRejected() && S.f.rejectWhy===REJECT_WHY[0] && ['inkar','agentDef'].includes(S.f.pos);
+const oathDone = () => oathPath() && (S.f.oathAsk===OATH_ASK[1] || (S.f.oathAsk===OATH_ASK[0] && OATH_RES.includes(S.f.oathRes)));
+// يمين المدعي على عدم الاستيفاء: المدعى عليه أقر ودفع بالسداد بلا بينة
+const wafaOathDone = () => S.f.pos==='wafa' && !rawRejected() && (S.f.wafaOath===WAFA_OATH[1] || S.f.wafaOath===WAFA_OATH[2]);
+// اليمين تقلب النتيجة: نكول المدعى عليه أو حلف المدعي بعد الرد = إلزام؛ ونكول المدعي في يمين الاستيفاء = رد
+const oathAccepts = () => oathDone() && (S.f.oathRes===OATH_RES[1] || S.f.oathRes===OATH_RES[2]);
+const isRejected = () => (rawRejected() && !oathAccepts()) || (wafaOathDone() && S.f.wafaOath===WAFA_OATH[2]);
 // سبب رد الدعوى بصياغة الحكم
 function rejectReason(c){
   const f=c.f, P=c.P, D=c.D, g=c.g, gp=c.gp;
@@ -1802,6 +1815,75 @@ function rejectBlock(c, w, admit){
   } else why = rejectReason(c);
   return defSentence(c, admit||'بالدعوى').replace(/\.\s*$/,'،')+' '+why+'.';
 }
+
+// جملة الدعوى بصيغة المتكلم لكل نوع: ما ينفيه المدعى عليه، وسبب الحق الذي يثبته المدعي
+function oathAmt(c){ const t=T[S.type]; const m = t && t.money ? t.money(c) : 0; return m || toNum(c.f.amount); }
+const OATH_SPEC = {
+  loan:{neg:c=>`إن ${c.P} لم ${c.gp('يقرضني','تقرضني')} مبلغ ${mq(money2(oathAmt(c)))} ريال`, cause:c=>`قيمة ما ${c.gp('أقرضته','أقرضته')} إياه`},
+  price:{neg:c=>`إنه لا ${c.gp('يستحق','تستحق')} ${c.P} في ذمتي شيئاً من ثمن ${c.f.item||'المبيع'}`, cause:c=>`باقي ثمن ${c.f.item||'المبيع'}`},
+  contract:{neg:c=>`إنه لا ${c.gp('يستحق','تستحق')} ${c.P} في ذمتي شيئاً مما ${c.gp('ادعاه','ادعته')} من قيمة العقد`, cause:c=>'المتبقي من قيمة العقد'},
+  injury:{neg:c=>`إني لم أتسبب في إصابة ${c.P} ${c.gp('المدعى بها','المدعى بها')}`, cause:c=>'تعويضاً عما لحقني من إصابات'},
+  traffic:{neg:c=>`إني لم أتسبب في الحادث المدعى به${c.f.accDate?` الواقع بتاريخ ${c.f.accDate}`:''}، ولم أصدم مركبة ${c.P}`, cause:c=>'تعويضاً عن الضرر الذي لحق مركبتي في الحادث'},
+  rent:{neg:c=>`إنه لا ${c.gp('يستحق','تستحق')} ${c.P} في ذمتي شيئاً من الأجرة المدعى بها`, cause:c=>'أجرة متأخرة'},
+  refund:{neg:c=>`إنه لا ${c.gp('يستحق','تستحق')} ${c.P} في ذمتي شيئاً مما ${c.gp('دفعه','دفعته')} لي`, cause:c=>'ما دفعته له ولم يقابله شيء'},
+  mistaken:{neg:c=>`إني لم أتسلّم من ${c.P} مبلغ ${mq(money2(oathAmt(c)))} ريال بالتحويل المدعى به`, cause:c=>'حوّلته إليه بالخطأ'},
+  damage:{neg:c=>`إني لم أتلف ${c.f.thing||'ما ادعاه المدعي'} ولم أتسبب في الضرر المدعى به`, cause:c=>`تعويضاً عما لحق ${c.f.thing||'مالي'} من ضرر`},
+  wadia:{neg:c=>`إن ${c.P} لم ${c.gp('يودع','تودع')} لدي ${c.f.kind==='مبلغ نقدي'?`مبلغ ${mq(money2(oathAmt(c)))} ريال`:(c.f.item||'الوديعة المدعى بها')}`, cause:c=>'قيمة وديعتي لديه'},
+  fraud:{neg:c=>`إني لم أتسلّم من ${c.P} مبلغ ${mq(money2(oathAmt(c)))} ريال`, cause:c=>'تسلّمه مني'},
+  lease:{neg:c=>`إني لست ${c.g('متأخراً','متأخرة')} في سداد الأجرة المدعى بها`, cause:c=>''}
+};
+function oathFormula(c, who){
+  const sp = OATH_SPEC[S.type] || {neg:c=>`إن ما ${c.gp('ادعاه','ادعته')} ${c.P} في ${c.gp('دعواه','دعواها')} غير صحيح`, cause:c=>''};
+  const amt = oathAmt(c), A = amt ? `مبلغ ${mq(money2(amt))} ريال` : '';
+  if(who==='D'){
+    const heir = c.f.oathKnow ? /نفي العلم/.test(c.f.oathKnow) : /ورثة|وارث|مورث|مورّث|تركة/.test(c.text||'');
+    if(heir) return `والله العظيم لا أعلم أن ${lam(c.P)} في ذمة مورّثي ${A||'ما ادعاه'}${A?' ولا شيئاً منه':''}`;
+    const neg = sp.neg(c);
+    if(!A || /في ذمتي/.test(neg)) return `والله العظيم ${neg}`;
+    return `والله العظيم ${neg}، ولا ${c.gp('يستحق','تستحق')} في ذمتي ${/مبلغ/.test(neg)?'هذا المبلغ':A} ولا شيئاً منه`;
+  }
+  if(who==='Pwafa') return `والله العظيم إني لم أستوفِ من ${c.D} ${A||'الحق المدعى به'}${A?' ولا شيئاً منه':''}، وإنه باقٍ في ${c.g('ذمته','ذمتها')} إلى حين حلفي هذا`;
+  const cause = sp.cause(c);
+  return A ? `والله العظيم إن لي في ذمة ${c.D} ${A}${cause?' '+cause:''}` : `والله العظيم إن ما ادعيته على ${c.D} في دعواي صحيح`;
+}
+// تدوين اليمين في الضبط، ثم التسبيب والحكم عليها
+function oathBuild(c, earlier){
+  const t=T[S.type], f=c.f, P=c.P, D=c.D, g=c.g, gp=c.gp;
+  const swearD = `${g('فاستعد','فاستعدت')} لبذلها ${g('وحلف','وحلفت')} بالله ${g('قائلاً','قائلة')}: ${oathFormula(c,'D')}. هكذا ${g('حلف','حلفت')}.`;
+  const swearP = who => `فجرى إفهام ${P} بأن ${gp('عليه','عليها')} اليمين، ${gp('فاستعد','فاستعدت')} لبذلها ${gp('وحلف','وحلفت')} بالله ${gp('قائلاً','قائلة')}: ${oathFormula(c,who)}. هكذا ${gp('حلف','حلفت')}.`;
+  let rec='', why='', accept=false;
+  const offer = `أفهمت الدائرة ${P} بأن ${gp('له','لها')} يمين ${D} على نفي ${gp('دعواه','دعواها')}`;
+  if(S.f.pos==='wafa'){
+    rec = `ثم ${g('طلب','طلبت')} ${D} يمين ${P} على عدم الاستيفاء، ` + (f.wafaOath===WAFA_OATH[1] ? swearP('Pwafa') : `فجرى عرض اليمين على ${P} ${gp('فنكل','فنكلت')} عنها. هكذا ${gp('قرر','قررت')}.`);
+    why = `وحيث ${g('أقر','أقرت')} ${D} بأصل الحق ${g('ودفع','ودفعت')} بالسداد ولم ${g('يقدّم','تقدّم')} بينة على ذلك، ${g('وطلب','وطلبت')} يمين ${P} على عدم الاستيفاء` + (f.wafaOath===WAFA_OATH[1] ? `، ${gp('فحلفها','فحلفتها')} وفق ما طُلب ${gp('منه','منها')}،` : `، ${gp('فنكل','فنكلت')} عنها،`);
+    accept = f.wafaOath===WAFA_OATH[1];
+  } else {
+    const pos = S.f.pos==='agentDef' ? `وحيث دفع وكيل ${D} ${withBa(f.defense)}` : `وحيث ${g('أنكر','أنكرت')} ${D} الدعوى`;
+    why = `${pos}، ولم ${gp('يقدّم','تقدّم')} ${P} بينة موصلة على ${gp('دعواه','دعواها')}`;
+    if(f.oathAsk===OATH_ASK[1]){ rec = `ثم ${offer} ${gp('فقال','فقالت')}: لا أطلبها. هكذا ${gp('قال','قالت')}.`; why += `، ${gp('وأُفهم','وأُفهمت')} بأن ${gp('له','لها')} يمين ${D} فلم ${gp('يطلبها','تطلبها')}،`; }
+    else {
+      rec = `ثم ${offer} ${gp('فطلبها','فطلبتها')}، فجرى إفهام ${D} بأن ${g('عليه','عليها')} اليمين، `;
+      if(f.oathRes===OATH_RES[0]){ rec += swearD; why += `، ${gp('وطلب','وطلبت')} يمين ${D} على نفيها، ${g('فأداها','فأدتها')} وفق ما طُلب ${g('منه','منها')}،`; }
+      else if(f.oathRes===OATH_RES[1]){ rec += `${g('فنكل','فنكلت')} عن أدائها. هكذا ${g('قرر','قررت')}.`; why += `، ${gp('وطلب','وطلبت')} يمين ${D} على نفيها، ${g('فنكل','فنكلت')} عن أدائها، والناكل عن اليمين يُقضى عليه بنكوله،`; accept=true; }
+      else if(f.oathRes===OATH_RES[2]){ rec += `${g('فردّها','فردّتها')} على ${P}، ` + swearP('P'); why += `، ${gp('وطلب','وطلبت')} يمين ${D} على نفيها، ${g('فردّها','فردّتها')} على ${P}، ${gp('فحلفها','فحلفتها')} وفق ما طُلب ${gp('منه','منها')}،`; accept=true; }
+      else { rec += `${g('فردّها','فردّتها')} على ${P}، فجرى عرضها ${gp('عليه','عليها')} ${gp('فنكل','فنكلت')} عنها. هكذا ${gp('قرر','قررت')}.`; why += `، ${gp('وطلب','وطلبت')} يمين ${D} على نفيها، ${g('فردّها','فردّتها')} على ${P} ${gp('فنكل','فنكلت')} عنها،`; }
+    }
+  }
+  const amt = oathAmt(c);
+  let ruling;
+  if(accept){
+    ruling = t.ruling && t.ruling(c) ? t.ruling(c)
+      : (['fraud','mistaken','refund','wadia'].includes(S.type) ? `بإلزام ${D} بأن ${g('يرد','ترد')} ${lam(P)} مبلغاً وقدره ${hqMoney(money2(amt))}`
+      : `بإلزام ${D} بأن ${g('يدفع','تدفع')} ${lam(P)} مبلغاً وقدره ${hqMoney(money2(S.type==='traffic' && T.traffic.total ? T.traffic.total(c) : amt))}`);
+  } else ruling = `برد دعوى ${P}`;
+  const claim = t.claim ? t.claim(c) : '(موضوع الدعوى)';
+  const o = [`فبناءً على ما تقدم من الدعوى والإجابة، ولما ${gp('كان','كانت')} ${P} ${gp('يطلب','تطلب')} ${claim}،`, why, `وعليه ومن أجل ذلك كله. حكمت الدائرة ${ruling}، وبذلك حكمت والله أعلم وأحكم.`];
+  const cl = closing(c, claimMoney(c), true); if(cl) o.push(cl);
+  const parts = (earlier||[]).slice();
+  parts.push({title:'استكمال الضبط', text:rec.replace(/\s+/g,' ').trim()});
+  parts.push({title:'التسبيب والحكم', text:o.join(' ').replace(/،\s*وعليه ومن أجل/,'. وعليه ومن أجل').replace(/\s+/g,' ').trim()});
+  return parts;
+}
 function needOutcome(){ return ['inkar','wafa','agentDef'].includes(S.f.pos) && !insuranceDefense() }
 function generate(){
   const t = T[S.type]; if(!t) return '';
@@ -1814,6 +1896,11 @@ function generate(){
   if(pos==='absX' && S.f.session!=='جلسة لاحقة'){
     if(t.build) return [{title:'القرار', text:`نظراً لعدم حضور ${c.D} وعدم ${c.g('تبلّغه','تبلّغها')} لشخص${c.h} بموعد الجلسة، فقد قررت الدائرة تأجيل نظر الدعوى إلى جلسة لاحقة ${c.g('يُبلّغ','تُبلّغ')} بها ${c.D}، وفقاً للمادة السابعة والخمسين من نظام المرافعات الشرعية.`}];
     return `نظراً لعدم حضور ${c.D} وعدم ${c.g('تبلّغه','تبلّغها')} لشخص${c.h} بموعد الجلسة، فقد قررت الدائرة تأجيل نظر الدعوى إلى جلسة لاحقة ${c.g('يُبلّغ','تُبلّغ')} بها ${c.D}، وفقاً للمادة السابعة والخمسين من نظام المرافعات الشرعية.`;
+  }
+  if(oathDone() || wafaOathDone()){
+    let earlier=[];
+    if(t.build){ const b=t.build(c); if(Array.isArray(b)) earlier=b.filter(x=>x.title!=='التسبيب والحكم' && x.title!=='القرار'); }
+    return oathBuild(c, earlier);
   }
   if(t.build) return t.build(c);
   const reject = isRejected();
@@ -1906,8 +1993,12 @@ const COMMON_FIELDS = [
   {k:'defense',label:'مضمون دفع الوكيل',kind:'text',when:()=>S.f.pos==='agentDef',req:1,ph:'مثال: بعدم صفة موكله لانتقال الملكية'},
   {k:'reply',label:'الرد على الدفع (سبب قبوله أو رده)',kind:'text',when:()=>S.f.pos==='agentDef' && !insuranceDefense(),req:1,ph:'مثال: لثبوت العلاقة بالعقد الموثق'},
   {k:'outcome',label:'النتيجة',kind:'choice',options:['قبول الدعوى','رد الدعوى'],when:()=>!(S.f.pos==='absX' && S.f.session!=='جلسة لاحقة'),get req(){ return needOutcome()?1:0; }},
-  {k:'rejectWhy',label:'سبب رد الدعوى',kind:'choice',options:REJECT_WHY,when:()=>isRejected(),req:1},
-  {k:'rejectText',label:'سبب الرد (بصياغتك)',kind:'text',when:()=>isRejected() && S.f.rejectWhy===REJECT_WHY[2],req:1,ph:'لعدم حلول الأجل المتفق عليه'}
+  {k:'rejectWhy',label:'سبب رد الدعوى',kind:'choice',options:REJECT_WHY,when:()=>rawRejected(),req:1},
+  {k:'rejectText',label:'سبب الرد (بصياغتك)',kind:'text',when:()=>rawRejected() && S.f.rejectWhy===REJECT_WHY[2],req:1,ph:'لعدم حلول الأجل المتفق عليه'},
+  {k:'oathAsk',label:'هل طلب المدعي يمين المدعى عليه؟',kind:'choice',options:OATH_ASK,when:()=>oathPath(),req:1},
+  {k:'oathRes',label:'ما الذي حصل في اليمين؟',kind:'choice',options:OATH_RES,when:()=>oathPath() && S.f.oathAsk===OATH_ASK[0],req:1},
+  {k:'oathKnow',label:'اليمين على',kind:'choice',options:['البتّ (فعل الحالف نفسه)','نفي العلم (فعل غيره كالمورّث)'],when:()=>oathPath() && S.f.oathAsk===OATH_ASK[0],detect:t=>/ورثة|وارث|مورث|مورّث|تركة/.test(t)?'نفي العلم (فعل غيره كالمورّث)':'البتّ (فعل الحالف نفسه)'},
+  {k:'wafaOath',label:'هل طلب المدعى عليه يمين المدعي على عدم الاستيفاء؟',kind:'choice',options:WAFA_OATH,when:()=>S.f.pos==='wafa' && !rawRejected(),req:1}
 ];
 function allFields(){ return COMMON_FIELDS.concat(T[S.type]?T[S.type].fields:[]).filter(fd=>!fd.when || fd.when(ctx())) }
 const TOKEN_FIELDS = {contractNo:'رقم_العقد',deedNo:'رقم_الصك',amount:'المبلغ',property:'العقار',car:'السيارة',plate:'اللوحة',item:'المبيع',ratio:'نسبة_الخطأ',cause:'السبب',defense:'الدفع',reply:'الرد',
